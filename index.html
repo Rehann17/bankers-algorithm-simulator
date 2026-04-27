@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Banker's Algorithm — Real Simulation</title>
+<style>
+body{
+  background:#020818;
+  color:#e2eeff;
+  font-family:monospace;
+  padding:20px;
+}
+h1{color:#3b82f6;}
+table{border-collapse:collapse;margin:10px 0;width:100%;}
+td,th{border:1px solid #333;padding:6px;text-align:center;}
+input{width:50px;background:#111;color:#fff;border:1px solid #555;}
+button{
+  margin:5px;
+  padding:8px 16px;
+  background:#1d4ed8;
+  color:#fff;
+  border:none;
+  cursor:pointer;
+}
+#steps{
+  margin-top:15px;
+  height:280px;
+  overflow:auto;
+  background:#000814;
+  padding:10px;
+  border:1px solid #222;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Banker's Algorithm — Step-by-Step Simulation</h1>
+
+<h3>Available</h3>
+<div id="avail"></div>
+
+<h3>Allocation</h3>
+<table id="alloc"></table>
+
+<h3>Maximum</h3>
+<table id="max"></table>
+
+<h3>Need</h3>
+<div id="need"></div>
+
+<button onclick="startSimulation()">Start</button>
+<button onclick="nextStep()">Step →</button>
+<button onclick="autoRun()">Auto ▶</button>
+
+<div id="steps"></div>
+
+<script>
+let R=3,P=5;
+let alloc=[],maxd=[],avail=[];
+
+/* ---------- INIT ---------- */
+function init(){
+  avail=[3,3,2];
+  alloc=[[0,1,0],[2,0,0],[3,0,2],[2,1,1],[0,0,2]];
+  maxd=[[7,5,3],[3,2,2],[9,0,2],[2,2,2],[4,3,3]];
+  renderAll();
+}
+
+/* ---------- RENDER ---------- */
+function renderAll(){
+  document.getElementById('avail').innerHTML=
+    avail.map((v,i)=>`R${i}: <input value="${v}" onchange="avail[${i}]=+this.value">`).join(' ');
+
+  renderTable('alloc',alloc,'alloc');
+  renderTable('max',maxd,'maxd');
+  renderNeed();
+}
+
+function renderTable(id,data,name){
+  let html='<tr><th>P</th>'+Array.from({length:R},(_,i)=>'<th>R'+i+'</th>').join('')+'</tr>';
+  for(let i=0;i<P;i++){
+    html+=`<tr id="${name}-row-${i}"><td>P${i}</td>`+
+    data[i].map((v,j)=>`<td><input value="${v}" onchange="${name}[${i}][${j}]=+this.value;renderNeed()"></td>`).join('')
+    +'</tr>';
+  }
+  document.getElementById(id).innerHTML=html;
+}
+
+function computeNeed(){
+  return alloc.map((row,i)=>row.map((v,j)=>maxd[i][j]-v));
+}
+
+function renderNeed(){
+  const n=computeNeed();
+  let html='<table><tr><th>P</th>'+Array.from({length:R},(_,i)=>'<th>R'+i+'</th>').join('')+'</tr>';
+  for(let i=0;i<P;i++){
+    html+=`<tr id="need-row-${i}"><td>P${i}</td>`+
+    n[i].map(v=>`<td>${v}</td>`).join('')+'</tr>';
+  }
+  html+='</table>';
+  document.getElementById('need').innerHTML=html;
+}
+
+/* ---------- TRUE SIMULATION ---------- */
+
+let sim={};
+
+function startSimulation(){
+  sim={
+    work:[...avail],
+    finish:Array(P).fill(false),
+    seq:[],
+    current:0,
+    need:computeNeed(),
+    changed:false,
+    done:false
+  };
+  document.getElementById('steps').innerHTML='';
+  log("Start → Work = "+sim.work);
+}
+
+function highlight(i){
+  document.querySelectorAll("tr").forEach(r=>r.style.background="");
+  let a=document.getElementById("alloc-row-"+i);
+  let m=document.getElementById("max-row-"+i);
+  let n=document.getElementById("need-row-"+i);
+  if(a)a.style.background="#1e3a8a";
+  if(m)m.style.background="#1e3a8a";
+  if(n)n.style.background="#1e3a8a";
+}
+
+function nextStep(){
+  if(sim.done) return;
+
+  if(sim.current>=P){
+    if(!sim.changed){
+      sim.done=true;
+      final();
+      return;
+    }
+    sim.current=0;
+    sim.changed=false;
+  }
+
+  let i=sim.current;
+
+  if(!sim.finish[i]){
+    highlight(i);
+
+    let can=sim.need[i].every((n,j)=>n<=sim.work[j]);
+
+    log(`Checking P${i} | Need ${sim.need[i]} | Work ${sim.work}`);
+
+    if(can){
+      log(`→ P${i} executes`);
+
+      for(let j=0;j<R;j++) sim.work[j]+=alloc[i][j];
+
+      sim.finish[i]=true;
+      sim.seq.push(i);
+      sim.changed=true;
+
+      log(`→ Work = ${sim.work}`);
+      log(`→ Seq = ${sim.seq.map(x=>'P'+x).join(' → ')}`);
+    }else{
+      log(`→ Cannot execute`);
+    }
+  }
+
+  sim.current++;
+}
+
+function final(){
+  if(sim.finish.every(Boolean)){
+    log("✅ SAFE STATE");
+    log("Sequence: "+sim.seq.map(x=>'P'+x).join(' → '));
+  }else{
+    let stuck=sim.finish.map((f,i)=>!f?'P'+i:null).filter(Boolean);
+    log("❌ UNSAFE STATE");
+    log("Stuck: "+stuck.join(', '));
+  }
+}
+
+function autoRun(){
+  let t=setInterval(()=>{
+    if(sim.done) clearInterval(t);
+    else nextStep();
+  },800);
+}
+
+/* ---------- LOG ---------- */
+function log(msg){
+  let d=document.getElementById('steps');
+  d.innerHTML+=msg+"<br>";
+  d.scrollTop=d.scrollHeight;
+}
+
+init();
+</script>
+
+</body>
+</html>
